@@ -305,6 +305,9 @@ export interface Expense {
   remindBeforeDays?: number;        // រំលឹកមុនប៉ុន្មានថ្ងៃ (0 = ចំថ្ងៃ, 1 = មុន ១ ថ្ងៃ, 2, 3...)
   paidAt?: string;                  // កាលបរិច្ឆេទដែលបានទូទាត់រួច
   lastDueAlertDate?: string;        // កាលបរិច្ឆេទចុងក្រោយដែលបានជូនដំណឹង (YYYY-MM-DD) ដើម្បីកុំឱ្យផ្ញើលើសពី ១ ដងក្នុងមួយថ្ងៃ
+  isRecurringMonthly?: boolean;     // 🔁 ចំណាយថេរប្រចាំខែ (Auto-repeat every month)
+  recurringDayOfMonth?: number;     // ថ្ងៃទីត្រូវបង់ប្រចាំខែ (1-31)
+  recurringParentId?: string;       // ID មេសម្រាប់តាមដានវដ្តប្រចាំខែ
   receiptImage?: string;
   notes?: string;
   // Wholesale to Retail Auto-Calculation (ទិញដុំ & គណនាតម្លៃលក់រាយ)

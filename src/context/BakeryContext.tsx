@@ -4068,6 +4068,66 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     persistReserveFund(nextRf);
   };
 
+  // Auto-generate recurring monthly expenses (e.g., Internet, House Rent) for current month if due within 7 days
+  const checkedRecurringMonthRef = useRef<string>('');
+  useEffect(() => {
+    if (globalIsDemoMode || expenses.length === 0) return;
+    const now = new Date();
+    const currentYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const todayStr = now.toISOString().slice(0, 10);
+    if (checkedRecurringMonthRef.current === `${currentYM}-${expenses.length}`) return;
+    checkedRecurringMonthRef.current = `${currentYM}-${expenses.length}`;
+
+    const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const todayDay = now.getDate();
+
+    const seriesMap = new Map<string, Expense>();
+    expenses.forEach((exp) => {
+      if (!exp.isRecurringMonthly) return;
+      const key = exp.recurringParentId || exp.id;
+      const existing = seriesMap.get(key);
+      if (!existing || new Date(exp.createdAt).getTime() > new Date(existing.createdAt).getTime()) {
+        seriesMap.set(key, exp);
+      }
+    });
+
+    seriesMap.forEach((latestExp, seriesKey) => {
+      const targetDay = Math.min(lastDayOfMonth, Math.max(1, latestExp.recurringDayOfMonth || 1));
+      if (todayDay + 7 < targetDay) return;
+
+      const hasCurrentMonthEntry = expenses.some(
+        (e) =>
+          (e.recurringParentId || e.id) === seriesKey &&
+          ((e.dueDate && e.dueDate.startsWith(currentYM)) || (e.date && e.date.startsWith(currentYM)))
+      );
+      if (hasCurrentMonthEntry) return;
+
+      const dueDateStr = `${currentYM}-${String(targetDay).padStart(2, '0')}`;
+      addExpense({
+        title: latestExp.title,
+        expenseType: latestExp.expenseType,
+        category: latestExp.category,
+        supplier: latestExp.supplier,
+        quantity: latestExp.quantity,
+        unit: latestExp.unit,
+        unitPriceKhr: latestExp.unitPriceKhr,
+        unitPriceUsd: latestExp.unitPriceUsd,
+        amountUsd: latestExp.amountUsd,
+        amountKhr: latestExp.amountKhr,
+        paidBy: latestExp.paidBy,
+        paymentMethod: latestExp.paymentMethod,
+        paymentStatus: 'UNPAID',
+        dueDate: dueDateStr,
+        remindBeforeDays: latestExp.remindBeforeDays ?? 3,
+        isRecurringMonthly: true,
+        recurringDayOfMonth: latestExp.recurringDayOfMonth || targetDay,
+        recurringParentId: seriesKey,
+        notes: latestExp.notes,
+        date: todayStr,
+      });
+    });
+  }, [expenses]);
+
   // Expenses actions
   const addExpense = (expenseData: Omit<Expense, 'id' | 'createdAt'>) => {
     isUpdatingFromLan.current = false;

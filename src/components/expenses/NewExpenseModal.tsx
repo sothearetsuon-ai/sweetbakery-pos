@@ -191,6 +191,8 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
   const [paymentStatus, setPaymentStatus] = useState<'PAID' | 'UNPAID'>('PAID');
   const [dueDate, setDueDate] = useState<string>('');
   const [remindBeforeDays, setRemindBeforeDays] = useState<number>(1);
+  const [isRecurringMonthly, setIsRecurringMonthly] = useState<boolean>(false);
+  const [recurringDayOfMonth, setRecurringDayOfMonth] = useState<number>(() => new Date().getDate());
   const [receiptImage, setReceiptImage] = useState('');
   const [notes, setNotes] = useState('');
   const [isCameraOpen, setIsCameraOpen] = useState(false);
@@ -248,6 +250,12 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
       setPaymentStatus(expenseToEdit.paymentStatus || 'PAID');
       setDueDate(expenseToEdit.dueDate || '');
       setRemindBeforeDays(expenseToEdit.remindBeforeDays ?? 1);
+      setIsRecurringMonthly(!!expenseToEdit.isRecurringMonthly);
+      setRecurringDayOfMonth(
+        expenseToEdit.recurringDayOfMonth ||
+          (expenseToEdit.dueDate ? new Date(expenseToEdit.dueDate).getDate() : new Date(expenseToEdit.date).getDate()) ||
+          1
+      );
       setReceiptImage(expenseToEdit.receiptImage || '');
       setNotes(expenseToEdit.notes || '');
 
@@ -490,6 +498,9 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
       paymentStatus,
       dueDate: dueDate.trim() ? dueDate : undefined,
       remindBeforeDays: paymentStatus === 'UNPAID' ? remindBeforeDays : undefined,
+      isRecurringMonthly,
+      recurringDayOfMonth: isRecurringMonthly ? Math.min(31, Math.max(1, recurringDayOfMonth || 1)) : undefined,
+      recurringParentId: isRecurringMonthly ? (expenseToEdit?.recurringParentId || expenseToEdit?.id) : undefined,
       paidAt: paymentStatus === 'PAID' ? (expenseToEdit?.paidAt || new Date().toISOString().slice(0, 10)) : undefined,
       receiptImage: receiptImage.trim() ? receiptImage : '',
       notes: notes.trim(),
@@ -1692,6 +1703,54 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Auto-Repeat Monthly Recurring Expense Toggle */}
+            <div className="pt-2 border-t border-slate-200/70">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={isRecurringMonthly}
+                    onChange={(e) => {
+                      soundFx.playPop();
+                      const checked = e.target.checked;
+                      setIsRecurringMonthly(checked);
+                      if (checked) {
+                        const baseDate = dueDate || date;
+                        const parsedDay = new Date(baseDate).getDate();
+                        if (!isNaN(parsedDay)) setRecurringDayOfMonth(parsedDay);
+                      }
+                    }}
+                    className="w-4 h-4 accent-indigo-600 rounded cursor-pointer"
+                  />
+                  <span className="text-xs font-black text-indigo-800">
+                    🔁 ចំណាយថេរប្រចាំខែ (Auto-Repeat Monthly)
+                  </span>
+                </label>
+
+                {isRecurringMonthly && (
+                  <div className="flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 rounded-xl px-2.5 py-1">
+                    <span className="text-[11px] font-bold text-indigo-700">រៀងរាល់ថ្ងៃទី៖</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={recurringDayOfMonth}
+                      onChange={(e) =>
+                        setRecurringDayOfMonth(Math.min(31, Math.max(1, parseInt(e.target.value, 10) || 1)))
+                      }
+                      className="w-12 px-1.5 py-0.5 text-xs font-black text-center bg-white border border-indigo-300 rounded-lg text-indigo-800"
+                    />
+                    <span className="text-[11px] font-bold text-indigo-600">នៃខែ</span>
+                  </div>
+                )}
+              </div>
+              {isRecurringMonthly && (
+                <p className="text-[10.5px] text-indigo-600/90 mt-1">
+                  * ប្រព័ន្ធនឹងបង្កើតវិក្កយបត្រថ្មី (ស្ថានភាព៖ មិនទាន់បង់) និងលោតរំលឹកដោយស្វ័យប្រវត្តិរៀងរាល់ខែ!
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Receipt Image Upload */}

@@ -15,7 +15,7 @@ export interface AppUpdateInfo {
   mandatory?: boolean;
 }
 
-export const CURRENT_APP_VERSION = '2.2.4';
+export const CURRENT_APP_VERSION = '2.2.5';
 export const CURRENT_BUILD_DATE = '2026-12-06';
 
 // Storage key for custom update server URL if configured
