@@ -1,0 +1,20 @@
+{
+  "version": "2.2.4",
+  "versionCode": 90,
+  "releaseDate": "2026-12-06",
+  "releaseNotes": [
+    "🧊 បន្ថែមផ្ទាំងគ្រប់គ្រង «ទូរតាំង & ទូកក» តាមប្រភេទរសជាតិនំ និងតម្លៃ (Display Cabinet & Freezer Stock by Flavor & Price) ក្នុងទំព័រ Inventory។",
+    "❄️→🪟 ប៊ូតុងផ្ទេរនំ ១-Click ពីទូកកចូលទូរតាំង និងបូកដកចំនួននំភ្លាមៗ រួមទាំងការកាត់ស្តុកទូរតាំងមុនគេដោយស្វ័យប្រវត្តិពេលលក់លើ POS។",
+    "🍰 បន្ថែមជម្រើសរសជាតិនំ និងប្រអប់បញ្ចូលចំនួនក្នុងទូរតាំង & ទូកក នៅពេលបន្ថែម ឬកែប្រែនំថ្មី។"
+  ],
+  "author": "សុធារិទ្ធ",
+  "apkDownloadUrl": "https://sothearetsuon-ai.github.io/sweetbakery-pos/SweetBakery-Android.apk",
+  "apkFallbackUrls": [
+    "https://raw.githubusercontent.com/sothearetsuon-ai/sweetbakery-pos/main/public/SweetBakery-Android.apk",
+    "https://cdn.jsdelivr.net/gh/sothearetsuon-ai/sweetbakery-pos@main/public/SweetBakery-Android.apk",
+    "https://github.com/sothearetsuon-ai/sweetbakery-pos/releases/latest/download/SweetBakery-Android.apk"
+  ],
+  "windowsInstallerUrl": "https://github.com/sothearetsuon-ai/sweetbakery-pos/releases/latest/download/SweetBakery-POS-Setup.exe",
+  "windowsDownloadUrl": "https://github.com/sothearetsuon-ai/sweetbakery-pos/releases/latest/download/SweetBakery-POS-Setup.exe",
+  "mandatory": false
+}

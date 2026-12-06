@@ -23,6 +23,7 @@ import {
   WastageRecord,
   BatchBakeLog,
   CakeBoxLabelData,
+  CabinetCakeStock,
 } from '../types';
 import { recordDemoDeviceVisit, subscribeToDemoDevices } from '../services/demoTracker';
 import {
@@ -43,6 +44,7 @@ import {
 import { sortProductsNewestFirst } from '../utils/productUtils';
 import { roundKhr, usdToKhr, formatKhr } from '../utils/currencyUtils';
 import { isKhmerMojibake, fixKhmerMojibake } from '../utils/khmerEncoding';
+import { normalizeCakeFlavor } from '../utils/flavorUtils';
 import { idbGet, idbSet } from '../utils/idbStorage';
 import {
   getStoredFirebaseConfig,
@@ -633,7 +635,14 @@ interface BakeryContextType {
   batchAddProducts: (productsData: Array<Omit<Product, 'id'>>) => Product[];
   updateProduct: (product: Product) => void;
   deleteProduct: (productId: string) => void;
-  restockProduct: (productId: string, additionalStock: number) => void;
+  restockProduct: (productId: string, additionalStock: number, location?: 'DISPLAY' | 'FREEZER') => void;
+  transferProductStock: (productId: string, qty: number, direction: 'FREEZER_TO_DISPLAY' | 'DISPLAY_TO_FREEZER') => void;
+
+  cabinetCakeStocks: CabinetCakeStock[];
+  upsertCabinetCakeStock: (item: Omit<CabinetCakeStock, 'id' | 'updatedAt'> & { id?: string }) => CabinetCakeStock;
+  adjustCabinetCakeStock: (id: string, target: 'DISPLAY' | 'FREEZER', delta: number) => void;
+  transferCabinetCakeStock: (id: string, qty: number, direction: 'FREEZER_TO_DISPLAY' | 'DISPLAY_TO_FREEZER') => void;
+  deleteCabinetCakeStock: (id: string) => void;
 
   flavors: string[];
   unavailableFlavors: string[];
@@ -1630,6 +1639,21 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return initialPartyAddons;
   });
 
+  // Display Cabinet (ទូរតាំង) & Freezer (ទូកក) Cake Stocks grouped by Flavor & Price
+  const [cabinetCakeStocks, setCabinetCakeStocks] = useState<CabinetCakeStock[]>(() => {
+    const key = globalIsDemoMode ? 'demo_bakery_cabinet_cake_stocks' : 'bakery_cabinet_cake_stocks';
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  });
+  const cabinetCakeStocksRef = useRef<CabinetCakeStock[]>(cabinetCakeStocks);
+  cabinetCakeStocksRef.current = cabinetCakeStocks;
+
   const trimLocalStorageCache = () => {
     try {
       // 1. Trim sales cache in localStorage to last 30 if large
@@ -1723,6 +1747,11 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     safeSetStorage('bakery_party_addons', JSON.stringify(partyAddons));
   }, [partyAddons]);
+
+  useEffect(() => {
+    const key = globalIsDemoMode ? 'demo_bakery_cabinet_cake_stocks' : 'bakery_cabinet_cake_stocks';
+    safeSetStorage(key, JSON.stringify(cabinetCakeStocks));
+  }, [cabinetCakeStocks]);
 
   // Purge zombie 'money-gun' / 'បាញ់លុយ' from memory & storage on startup
   useEffect(() => {
@@ -2585,6 +2614,27 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
     }
 
+    // 10. Sync Cabinet & Freezer Cake Stocks
+    if (Array.isArray(data.cabinetCakeStocks)) {
+      setCabinetCakeStocks((prev) => {
+        if (
+          data.cabinetCakeStocks.length === prev.length &&
+          data.cabinetCakeStocks.every(
+            (c: any, idx: number) =>
+              c.id === prev[idx]?.id &&
+              c.displayQty === prev[idx]?.displayQty &&
+              c.freezerQty === prev[idx]?.freezerQty &&
+              c.priceKhr === prev[idx]?.priceKhr &&
+              c.updatedAt === prev[idx]?.updatedAt
+          )
+        ) {
+          return prev;
+        }
+        safeSetStorage('bakery_cabinet_cake_stocks', JSON.stringify(data.cabinetCakeStocks));
+        return data.cabinetCakeStocks;
+      });
+    }
+
     // 10. Sync Reserve Fund (timestamp protected to avoid race condition rollbacks)
     if (data.reserveFund) {
       setReserveFund((currentLocal) => {
@@ -2707,6 +2757,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           recipes,
           staffMembers,
           partyAddons,
+          cabinetCakeStocks,
           reserveFund,
           telegramConfig: getStoredTelegramConfig(),
           deletedSaleIds: Array.from(deletedSaleIds.current),
@@ -2785,6 +2836,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             recipes,
             staffMembers,
             partyAddons,
+            cabinetCakeStocks,
             reserveFund,
             telegramConfig: getStoredTelegramConfig(),
           }, true);
@@ -2906,11 +2958,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         recipes,
         staffMembers,
         partyAddons,
+        cabinetCakeStocks,
         reserveFund,
         telegramConfig: getStoredTelegramConfig(),
       }, false);
     }, 1000);
-  }, [products, sales, customOrders, expenses, storeInfo, flavors, ingredients, recipes, staffMembers, partyAddons, reserveFund]);
+  }, [products, sales, customOrders, expenses, storeInfo, flavors, ingredients, recipes, staffMembers, partyAddons, cabinetCakeStocks, reserveFund]);
 
   // Firebase Real-time listeners & sync state
   const [isFirebaseConnected, setIsFirebaseConnected] = useState<boolean>(() => {
@@ -3710,6 +3763,29 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     });
 
+    // Subscribe to shared Display Cabinet & Freezer Cake Stocks across all devices
+    const unsubCabinetCakeStocks = subscribeToFirestoreDoc<{ items?: CabinetCakeStock[]; updatedAt?: string }>('settings', 'cabinetCakeStocks', (cloudData) => {
+      if (globalIsDemoMode || !cloudData || !Array.isArray(cloudData.items)) return;
+      const incomingItems = cloudData.items;
+      setCabinetCakeStocks((prev) => {
+        if (
+          incomingItems.length === prev.length &&
+          incomingItems.every(
+            (c, idx) =>
+              c.id === prev[idx]?.id &&
+              c.displayQty === prev[idx]?.displayQty &&
+              c.freezerQty === prev[idx]?.freezerQty &&
+              c.priceKhr === prev[idx]?.priceKhr &&
+              c.updatedAt === prev[idx]?.updatedAt
+          )
+        ) {
+          return prev;
+        }
+        safeSetStorage('bakery_cabinet_cake_stocks', JSON.stringify(incomingItems));
+        return incomingItems;
+      });
+    });
+
     return () => {
       unsubProducts();
       unsubSales();
@@ -3725,6 +3801,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       unsubTelegram();
       unsubPartyAddons();
       unsubFlavors();
+      unsubCabinetCakeStocks();
     };
   }, [currentStoreTenantId]);
 
@@ -4938,7 +5015,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   };
 
-  const restockProduct = (productId: string, additionalStock: number) => {
+  const restockProduct = (productId: string, additionalStock: number, location: 'DISPLAY' | 'FREEZER' = 'DISPLAY') => {
     isUpdatingFromLan.current = false;
     if (lanSyncTimer.current) clearTimeout(lanSyncTimer.current);
 
@@ -4946,8 +5023,23 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setProducts((prev) => {
       const updated = prev.map((p) => {
         if (p.id === productId) {
-          const newStock = Math.max(0, (p.stockQty || 0) + additionalStock);
-          const updatedProd = { ...p, stockQty: newStock, updatedAt: new Date().toISOString() };
+          const hasSplit = p.displayQty !== undefined || p.freezerQty !== undefined;
+          let nextDisplay = hasSplit ? (p.displayQty ?? 0) : (p.stockQty ?? 0);
+          let nextFreezer = hasSplit ? (p.freezerQty ?? 0) : 0;
+
+          if (location === 'FREEZER') {
+            nextFreezer = Math.max(0, nextFreezer + additionalStock);
+          } else {
+            nextDisplay = Math.max(0, nextDisplay + additionalStock);
+          }
+          const newStock = Math.max(0, nextDisplay + nextFreezer);
+          const updatedProd: Product = {
+            ...p,
+            stockQty: newStock,
+            displayQty: nextDisplay,
+            freezerQty: nextFreezer,
+            updatedAt: new Date().toISOString(),
+          };
           updatedTarget = updatedProd;
           return updatedProd;
         }
@@ -4965,6 +5057,185 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }).catch(() => {});
       syncSaveDoc('products', productId, updatedTarget);
     }
+  };
+
+  const transferProductStock = (
+    productId: string,
+    qty: number,
+    direction: 'FREEZER_TO_DISPLAY' | 'DISPLAY_TO_FREEZER'
+  ) => {
+    if (qty <= 0) return;
+    isUpdatingFromLan.current = false;
+    if (lanSyncTimer.current) clearTimeout(lanSyncTimer.current);
+
+    let updatedTarget: Product | null = null;
+    setProducts((prev) => {
+      const updated = prev.map((p) => {
+        if (p.id !== productId) return p;
+        const hasSplit = p.displayQty !== undefined || p.freezerQty !== undefined;
+        let displayQty = hasSplit ? (p.displayQty ?? 0) : (p.stockQty ?? 0);
+        let freezerQty = hasSplit ? (p.freezerQty ?? 0) : 0;
+
+        if (direction === 'FREEZER_TO_DISPLAY') {
+          const moved = Math.min(freezerQty, qty);
+          freezerQty -= moved;
+          displayQty += moved;
+        } else {
+          const moved = Math.min(displayQty, qty);
+          displayQty -= moved;
+          freezerQty += moved;
+        }
+
+        const updatedProd: Product = {
+          ...p,
+          displayQty,
+          freezerQty,
+          stockQty: Math.max(0, displayQty + freezerQty),
+          updatedAt: new Date().toISOString(),
+        };
+        updatedTarget = updatedProd;
+        return updatedProd;
+      });
+      safeSetStorage('bakery_products', JSON.stringify(updated));
+      return updated;
+    });
+
+    if (updatedTarget) {
+      fetch('/api/save-product', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ product: updatedTarget }),
+      }).catch(() => {});
+      syncSaveDoc('products', productId, updatedTarget);
+    }
+  };
+
+  const persistCabinetCakeStocks = (nextItems: CabinetCakeStock[]) => {
+    const key = globalIsDemoMode ? 'demo_bakery_cabinet_cake_stocks' : 'bakery_cabinet_cake_stocks';
+    safeSetStorage(key, JSON.stringify(nextItems));
+    if (!globalIsDemoMode) {
+      saveToLanSync({ cabinetCakeStocks: nextItems });
+      syncSaveDoc('settings', 'cabinetCakeStocks', {
+        items: nextItems,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  };
+
+  const upsertCabinetCakeStock = (
+    item: Omit<CabinetCakeStock, 'id' | 'updatedAt'> & { id?: string }
+  ): CabinetCakeStock => {
+    isUpdatingFromLan.current = false;
+    if (lanSyncTimer.current) clearTimeout(lanSyncTimer.current);
+
+    const nowIso = new Date().toISOString();
+    const cleanFlavor = normalizeCakeFlavor(item.flavor);
+    const cleanPriceKhr = roundKhr(item.priceKhr || 0);
+    const cleanPriceUsd =
+      item.priceUsd > 0 ? Number(item.priceUsd.toFixed(2)) : Number((cleanPriceKhr / exchangeRate).toFixed(2));
+
+    const existing = cabinetCakeStocksRef.current.find(
+      (c) =>
+        (item.id && c.id === item.id) ||
+        (normalizeCakeFlavor(c.flavor) === cleanFlavor && roundKhr(c.priceKhr) === cleanPriceKhr)
+    );
+
+    const savedItem: CabinetCakeStock = existing
+      ? {
+          ...existing,
+          flavor: cleanFlavor,
+          flavorEn: item.flavorEn ?? existing.flavorEn,
+          priceKhr: cleanPriceKhr,
+          priceUsd: cleanPriceUsd,
+          displayQty: Math.max(0, Math.round(item.displayQty)),
+          freezerQty: Math.max(0, Math.round(item.freezerQty)),
+          minAlertQty: item.minAlertQty ?? existing.minAlertQty,
+          note: item.note !== undefined ? item.note : existing.note,
+          updatedAt: nowIso,
+        }
+      : {
+          id: `cab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          flavor: cleanFlavor,
+          flavorEn: item.flavorEn,
+          priceKhr: cleanPriceKhr,
+          priceUsd: cleanPriceUsd,
+          displayQty: Math.max(0, Math.round(item.displayQty)),
+          freezerQty: Math.max(0, Math.round(item.freezerQty)),
+          minAlertQty: item.minAlertQty,
+          note: item.note,
+          updatedAt: nowIso,
+        };
+
+    const nextList = existing
+      ? cabinetCakeStocksRef.current.map((c) => (c.id === existing.id ? savedItem : c))
+      : [savedItem, ...cabinetCakeStocksRef.current];
+
+    setCabinetCakeStocks(nextList);
+    persistCabinetCakeStocks(nextList);
+    return savedItem;
+  };
+
+  const adjustCabinetCakeStock = (id: string, target: 'DISPLAY' | 'FREEZER', delta: number) => {
+    if (delta === 0) return;
+    isUpdatingFromLan.current = false;
+    if (lanSyncTimer.current) clearTimeout(lanSyncTimer.current);
+
+    const nowIso = new Date().toISOString();
+    const nextList = cabinetCakeStocksRef.current.map((c) => {
+      if (c.id !== id) return c;
+      return {
+        ...c,
+        displayQty: target === 'DISPLAY' ? Math.max(0, c.displayQty + delta) : c.displayQty,
+        freezerQty: target === 'FREEZER' ? Math.max(0, c.freezerQty + delta) : c.freezerQty,
+        updatedAt: nowIso,
+      };
+    });
+
+    setCabinetCakeStocks(nextList);
+    persistCabinetCakeStocks(nextList);
+  };
+
+  const transferCabinetCakeStock = (
+    id: string,
+    qty: number,
+    direction: 'FREEZER_TO_DISPLAY' | 'DISPLAY_TO_FREEZER'
+  ) => {
+    if (qty <= 0) return;
+    isUpdatingFromLan.current = false;
+    if (lanSyncTimer.current) clearTimeout(lanSyncTimer.current);
+
+    const nowIso = new Date().toISOString();
+    const nextList = cabinetCakeStocksRef.current.map((c) => {
+      if (c.id !== id) return c;
+      let displayQty = c.displayQty;
+      let freezerQty = c.freezerQty;
+      if (direction === 'FREEZER_TO_DISPLAY') {
+        const moved = Math.min(freezerQty, qty);
+        freezerQty -= moved;
+        displayQty += moved;
+      } else {
+        const moved = Math.min(displayQty, qty);
+        displayQty -= moved;
+        freezerQty += moved;
+      }
+      return {
+        ...c,
+        displayQty,
+        freezerQty,
+        updatedAt: nowIso,
+      };
+    });
+
+    setCabinetCakeStocks(nextList);
+    persistCabinetCakeStocks(nextList);
+  };
+
+  const deleteCabinetCakeStock = (id: string) => {
+    isUpdatingFromLan.current = false;
+    if (lanSyncTimer.current) clearTimeout(lanSyncTimer.current);
+    const nextList = cabinetCakeStocksRef.current.filter((c) => c.id !== id);
+    setCabinetCakeStocks(nextList);
+    persistCabinetCakeStocks(nextList);
   };
 
   // Cart actions
@@ -5414,9 +5685,25 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const updatedProducts = products.map((p) => {
       const soldQty = soldQuantities[p.id];
       if (soldQty && soldQty > 0) {
+        const hasSplit = p.displayQty !== undefined || p.freezerQty !== undefined;
+        let nextDisplay = p.displayQty;
+        let nextFreezer = p.freezerQty;
+        if (hasSplit) {
+          let dQty = p.displayQty ?? 0;
+          let fQty = p.freezerQty ?? 0;
+          const takeFromDisplay = Math.min(dQty, soldQty);
+          dQty -= takeFromDisplay;
+          const remaining = soldQty - takeFromDisplay;
+          if (remaining > 0) {
+            fQty = Math.max(0, fQty - remaining);
+          }
+          nextDisplay = dQty;
+          nextFreezer = fQty;
+        }
         const updated = {
           ...p,
           stockQty: Math.max(0, p.stockQty - soldQty),
+          ...(hasSplit ? { displayQty: nextDisplay, freezerQty: nextFreezer } : {}),
           updatedAt: nowIso,
         };
         changedProducts.push({ id: p.id, data: updated });
@@ -5424,6 +5711,41 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       return p;
     });
+
+    // Also auto-deduct matching Cabinet/Freezer cake entry by flavor & price if present
+    let nextCabinetStocks = cabinetCakeStocks;
+    let cabinetStocksChanged = false;
+    if (cabinetCakeStocks.length > 0) {
+      const mutableStocks = cabinetCakeStocks.map((c) => ({ ...c }));
+      (saleData.items || []).forEach((item) => {
+        if (!item.quantity || item.quantity <= 0) return;
+        const matchedProd = products.find((p) => p.id === item.productId);
+        const itemFlavor = normalizeCakeFlavor(
+          matchedProd?.flavor || matchedProd?.nameKh || item.nameKh || ''
+        );
+        const itemPriceKhr = roundKhr(item.priceKhr ?? item.priceUsd * exchangeRate);
+        const stockEntry = mutableStocks.find(
+          (c) =>
+            normalizeCakeFlavor(c.flavor) === itemFlavor &&
+            roundKhr(c.priceKhr) === itemPriceKhr &&
+            c.displayQty + c.freezerQty > 0
+        );
+        if (stockEntry) {
+          const fromDisplay = Math.min(stockEntry.displayQty, item.quantity);
+          stockEntry.displayQty -= fromDisplay;
+          const rem = item.quantity - fromDisplay;
+          if (rem > 0) {
+            stockEntry.freezerQty = Math.max(0, stockEntry.freezerQty - rem);
+          }
+          stockEntry.updatedAt = nowIso;
+          cabinetStocksChanged = true;
+        }
+      });
+      if (cabinetStocksChanged) {
+        nextCabinetStocks = mutableStocks;
+        setCabinetCakeStocks(nextCabinetStocks);
+      }
+    }
 
     if (changedProducts.length > 0) {
       if (changedProducts.length === 1) {
@@ -5478,6 +5800,9 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         // LocalStorage persistence in background
         safeSetStorage('bakery_sales', JSON.stringify([newSale, ...sales.filter((s) => s.id !== newSale.id)]));
         safeSetStorage('bakery_products', JSON.stringify(updatedProducts));
+        if (cabinetStocksChanged) {
+          persistCabinetCakeStocks(nextCabinetStocks);
+        }
         if (Object.keys(soldPartyAddonsMap).length > 0) {
           safeSetStorage('bakery_party_addons', JSON.stringify(updatedPartyAddons));
           syncSaveDoc('settings', 'partyAddons', { items: updatedPartyAddons, updatedAt: nowIso });
@@ -6663,6 +6988,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ingredients,
       recipes,
       partyAddons,
+      cabinetCakeStocks,
       expenses,
       sales,
       staffMembers,
@@ -6734,6 +7060,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (Array.isArray(data.partyAddons)) {
         setPartyAddons(data.partyAddons);
         safeSetStorage('bakery_party_addons', JSON.stringify(data.partyAddons));
+      }
+      if (Array.isArray(data.cabinetCakeStocks)) {
+        setCabinetCakeStocks(data.cabinetCakeStocks);
+        safeSetStorage('bakery_cabinet_cake_stocks', JSON.stringify(data.cabinetCakeStocks));
       }
       if (Array.isArray(data.expenses)) {
         setExpenses(data.expenses);
@@ -7258,6 +7588,12 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updateProduct,
         deleteProduct,
         restockProduct,
+        transferProductStock,
+        cabinetCakeStocks,
+        upsertCabinetCakeStock,
+        adjustCabinetCakeStock,
+        transferCabinetCakeStock,
+        deleteCabinetCakeStock,
         flavors,
         unavailableFlavors,
         deletedFlavorIds,

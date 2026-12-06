@@ -7,6 +7,7 @@ import { soundFx } from '../../utils/audio';
 import { compressImageFile } from '../../utils/imageCompressor';
 import { CameraCaptureModal } from '../common/CameraCaptureModal';
 import { getProductImageUrl } from '../../utils/imagePath';
+import { getUnifiedCakeFlavors, normalizeCakeFlavor } from '../../utils/flavorUtils';
 import { Product, ProductDisplayTarget } from '../../types';
 
 interface AddProductModalProps {
@@ -22,17 +23,35 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
   productToEdit,
   defaultCategoryId,
 }) => {
-  const { lang, categories, addProduct, updateProduct, exchangeRate } = useBakery();
+  const {
+    lang,
+    categories,
+    addProduct,
+    updateProduct,
+    exchangeRate,
+    flavors,
+    unavailableFlavors,
+    deletedFlavorIds,
+    flavorOverrides,
+  } = useBakery();
   const text = t[lang];
+
+  const unifiedFlavors = React.useMemo(
+    () => getUnifiedCakeFlavors(flavors, unavailableFlavors, deletedFlavorIds, flavorOverrides),
+    [flavors, unavailableFlavors, deletedFlavorIds, flavorOverrides]
+  );
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [nameKh, setNameKh] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [barcode, setBarcode] = useState('');
   const [categoryId, setCategoryId] = useState(defaultCategoryId || 'birthday');
+  const [flavor, setFlavor] = useState('');
   const [priceKhr, setPriceKhr] = useState('');
   const [costPriceKhr, setCostPriceKhr] = useState('');
   const [stockQty, setStockQty] = useState('');
+  const [displayQty, setDisplayQty] = useState('');
+  const [freezerQty, setFreezerQty] = useState('');
   const [unit, setUnit] = useState(defaultCategoryId === 'party' ? 'ដុំ' : 'នំ');
   const [description, setDescription] = useState('');
   const [displayTarget, setDisplayTarget] = useState<ProductDisplayTarget>('SHOWCASE');
@@ -59,10 +78,16 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
       setNameEn(productToEdit.nameEn || '');
       setBarcode(productToEdit.barcode || '');
       setCategoryId(productToEdit.categoryId || 'birthday');
+      setFlavor(productToEdit.flavor || (productToEdit.categoryId !== 'party' ? normalizeCakeFlavor(productToEdit.nameKh || '') : ''));
       const khr = productToEdit.priceKhr ?? Math.round(productToEdit.priceUsd * exchangeRate);
       setPriceKhr(khr > 0 ? String(khr) : '');
       const costKhr = productToEdit.costPriceKhr ?? Math.round((productToEdit.costPriceUsd || 0) * exchangeRate);
       setCostPriceKhr(costKhr > 0 ? String(costKhr) : '');
+      const hasSplit = productToEdit.displayQty !== undefined || productToEdit.freezerQty !== undefined;
+      const dQty = hasSplit ? (productToEdit.displayQty ?? 0) : (productToEdit.stockQty ?? 0);
+      const fQty = hasSplit ? (productToEdit.freezerQty ?? 0) : 0;
+      setDisplayQty(String(dQty));
+      setFreezerQty(String(fQty));
       setStockQty(productToEdit.stockQty !== undefined && productToEdit.stockQty !== null ? String(productToEdit.stockQty) : '');
       setUnit(productToEdit.unit || 'នំ');
       setDescription(productToEdit.description || '');
@@ -79,8 +104,11 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
       setNameEn('');
       setBarcode('');
       setCategoryId(defaultCategoryId || 'birthday');
+      setFlavor('');
       setPriceKhr('');
       setCostPriceKhr('');
+      setDisplayQty('');
+      setFreezerQty('');
       setStockQty('');
       setUnit(defaultCategoryId === 'party' ? 'ដុំ' : 'នំ');
       setDescription('');
@@ -177,7 +205,12 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
       } catch (e) {}
 
       const finalPrimary = finalImages[0] || primaryImage;
-      const finalStock = stockQty.trim() !== '' ? parseInt(stockQty, 10) || 0 : 0;
+      const parsedDisplay = displayQty.trim() !== '' ? Math.max(0, parseInt(displayQty, 10) || 0) : 0;
+      const parsedFreezer = freezerQty.trim() !== '' ? Math.max(0, parseInt(freezerQty, 10) || 0) : 0;
+      const finalStock = isParty
+        ? (stockQty.trim() !== '' ? parseInt(stockQty, 10) || 0 : 0)
+        : parsedDisplay + parsedFreezer;
+      const resolvedFlavor = !isParty ? (flavor.trim() || normalizeCakeFlavor(nameKh)) : undefined;
 
       if (productToEdit) {
         await updateProduct({
@@ -186,11 +219,13 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
           nameEn: (nameEn || nameKh).trim(),
           barcode: barcode.trim() || undefined,
           categoryId,
+          flavor: resolvedFlavor,
           priceUsd: numPriceUsd,
           priceKhr: numPriceKhr,
           costPriceUsd: numCostUsd,
           costPriceKhr: numCostKhr,
           stockQty: finalStock,
+          ...(!isParty ? { displayQty: parsedDisplay, freezerQty: parsedFreezer } : {}),
           unit,
           displayTarget,
           description: description.trim(),
@@ -203,11 +238,13 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
           nameEn: (nameEn || nameKh).trim(),
           barcode: barcode.trim() || undefined,
           categoryId,
+          flavor: resolvedFlavor,
           priceUsd: numPriceUsd,
           priceKhr: numPriceKhr,
           costPriceUsd: numCostUsd,
           costPriceKhr: numCostKhr,
           stockQty: finalStock,
+          ...(!isParty ? { displayQty: parsedDisplay, freezerQty: parsedFreezer } : {}),
           unit,
           displayTarget,
           description: description.trim(),
@@ -634,7 +671,7 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
           </div>
 
           {/* Prices & Stock (KHR ៛ FIRST) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className={`grid grid-cols-1 ${isParty ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-bold text-slate-700">
@@ -685,23 +722,99 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
               </div>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-bold text-slate-700">
-                  ចំនួនក្នុងស្តុក
-                </label>
-                <span className="text-[10px] text-slate-400 font-medium">(ទទេរ = 0)</span>
+            {isParty && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-slate-700">
+                    ចំនួនក្នុងស្តុក
+                  </label>
+                  <span className="text-[10px] text-slate-400 font-medium">(ទទេរ = 0)</span>
+                </div>
+                <input
+                  type="number"
+                  step="1"
+                  placeholder="0"
+                  value={stockQty}
+                  onChange={(e) => setStockQty(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-bold border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500/20 focus:border-pink-500 placeholder:text-slate-300"
+                />
               </div>
-              <input
-                type="number"
-                step="1"
-                placeholder="0"
-                value={stockQty}
-                onChange={(e) => setStockQty(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-bold border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500/20 focus:border-pink-500 placeholder:text-slate-300"
-              />
-            </div>
+            )}
           </div>
+
+          {/* Flavor & Display Cabinet vs Freezer Quantities (for Cakes/Bakery) */}
+          {!isParty && (
+            <div className="p-3.5 bg-gradient-to-br from-sky-50/70 via-white to-pink-50/60 rounded-2xl border border-sky-200/80 space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <label className="text-xs font-black text-slate-800 flex items-center gap-1.5">
+                  <span>🍰 រសជាតិនំ & ចំនួនស្តុកតាមទូរ (Display vs Freezer)</span>
+                </label>
+                <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  សរុប៖ {(parseInt(displayQty || '0', 10) || 0) + (parseInt(freezerQty || '0', 10) || 0)} {unit}
+                </span>
+              </div>
+
+              {/* Cake Flavor Selector */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  ប្រភេទរសជាតិនំ (Cake Flavor)
+                </label>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={flavor}
+                    onChange={(e) => {
+                      soundFx.playPop();
+                      setFlavor(e.target.value);
+                      if (!nameKh.trim()) {
+                        setNameKh(e.target.value);
+                      }
+                    }}
+                    className="flex-1 px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500/20 focus:border-pink-500"
+                  >
+                    <option value="">-- ជ្រើសរើសរសជាតិ (ឬទាញពីឈ្មោះអូតូ) --</option>
+                    {unifiedFlavors.map((fl) => (
+                      <option key={fl.id} value={fl.nameKh}>
+                        {fl.icon} {fl.nameKh} ({fl.nameEn})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Display Cabinet vs Freezer Inputs */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-2.5 bg-white rounded-xl border border-pink-200/90 shadow-2xs">
+                  <label className="block text-[11px] font-black text-pink-700 mb-1">
+                    🪟 ចំនួនក្នុងទូរតាំង (Display)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="0"
+                    value={displayQty}
+                    onChange={(e) => setDisplayQty(e.target.value)}
+                    className="w-full px-3 py-1.5 text-base font-black text-pink-600 bg-rose-50/40 border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-pink-500/20 focus:border-pink-500 text-center"
+                  />
+                </div>
+
+                <div className="p-2.5 bg-white rounded-xl border border-sky-200/90 shadow-2xs">
+                  <label className="block text-[11px] font-black text-sky-700 mb-1">
+                    ❄️ ចំនួនក្នុងទូកក (Freezer)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="0"
+                    value={freezerQty}
+                    onChange={(e) => setFreezerQty(e.target.value)}
+                    className="w-full px-3 py-1.5 text-base font-black text-sky-600 bg-sky-50/40 border border-sky-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 text-center"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Description */}
           <div>

@@ -193,3 +193,65 @@ export const getUnifiedCakeFlavors = (
     };
   });
 };
+
+/**
+ * Normalize a product name or flavor text to its canonical Khmer flavor label.
+ * Unifies spelling variants (e.g., ស្រ្តប័រី / ស្ត្រប៊ែរី -> ស្ត្រប៊ែរី, ទុរ៉េន / ទុរេន -> ទុរេន).
+ */
+export const normalizeCakeFlavor = (rawName: string = ''): string => {
+  const clean = rawName.trim();
+  if (!clean) return 'ផ្សេងៗ';
+  const lower = clean.toLowerCase();
+
+  if (lower.includes('choco') || lower.includes('សូកូឡា') || lower.includes('fudge') || lower.includes('brownie')) {
+    return 'សូកូឡា';
+  }
+  if (
+    lower.includes('straw') ||
+    lower.includes('ស្ត្រប៊ែរី') ||
+    lower.includes('ស្រ្តប៊ែរី') ||
+    lower.includes('ស្ត្របឺរី') ||
+    lower.includes('ស្រ្តប័រី') ||
+    lower.includes('ស្រ្តូបឺរី')
+  ) {
+    return 'ស្ត្រប៊ែរី';
+  }
+  if (lower.includes('blue') || lower.includes('ប៊្លូ')) {
+    return 'ប៊្លូប៊ែរី';
+  }
+  if (lower.includes('durian') || lower.includes('ទុរេន') || lower.includes('ទុរ៉េន') || lower.includes('ធុរេន')) {
+    return 'ទុរេន';
+  }
+  if (lower.includes('pandan') || lower.includes('តយដូង') || lower.includes('ស្លឹកតយ') || lower.includes('ត្រយដូង')) {
+    return 'តយដូង';
+  }
+  if (lower.includes('taro') || lower.includes('ត្រាវ')) {
+    return 'ត្រាវដូង';
+  }
+  if (lower.includes('vanil') || lower.includes('វ៉ានីឡា')) {
+    return 'វ៉ានីឡា';
+  }
+  if (lower.includes('velvet') || lower.includes('រ៉េដ')) {
+    return 'រ៉េដវ៉េលវែត';
+  }
+  if (lower.includes('matcha') || lower.includes('green tea') || lower.includes('តែបៃតង') || lower.includes('ម៉ាត់ឆា')) {
+    return 'តែបៃតង';
+  }
+  if (lower.includes('mocha') || lower.includes('coffee') || lower.includes('កាហ្វេ') || lower.includes('ម៉ូកា')) {
+    return 'កាហ្វេម៉ូកា';
+  }
+  if (lower.includes('caramel') || lower.includes('biscoff') || lower.includes('ខារ៉ាមែល') || lower.includes('ការ៉ាមែល')) {
+    return 'ខារ៉ាមែល ប៊ីស្គូហ្វ';
+  }
+  if (lower.includes('mango') || lower.includes('passion') || lower.includes('ស្វាយ') || lower.includes('ផាសិន')) {
+    return 'ស្វាយ & ផាសិន';
+  }
+
+  // Strip English parenthetical if present, e.g. "ឈីស (Cheese)" -> "ឈីស"
+  const parenMatch = clean.match(/^([^()]+)\([^)]+\)$/);
+  if (parenMatch) {
+    return parenMatch[1].trim();
+  }
+  return clean;
+};
+

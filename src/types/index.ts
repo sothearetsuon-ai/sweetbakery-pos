@@ -49,6 +49,7 @@ export interface Product {
   nameKh: string;
   nameEn: string;
   categoryId: string;
+  flavor?: string; // រសជាតិនំ (e.g. 'សូកូឡា', 'ស្ត្រប៊ែរី', 'តយដូង', 'ទុរេន')
   priceUsd: number;
   priceKhr?: number;
   costPriceUsd: number;
@@ -56,6 +57,8 @@ export interface Product {
   imageUrl: string;
   images?: string[];
   stockQty: number;
+  displayQty?: number; // ចំនួននំក្នុងទូរតាំង (Display Cabinet)
+  freezerQty?: number; // ចំនួននំក្នុងទូកក (Freezer Storage)
   unit: string;
   isCustom?: boolean;
   displayTarget?: ProductDisplayTarget; // 'SHOWCASE' = នំដាក់តាំងក្នុងទូរ (ផ្ទាំង POS), 'CATALOG' = កាតាឡុកសម្រាប់ភ្ញៀវមើល, 'BOTH' = ទាំងពីរ
@@ -64,6 +67,19 @@ export interface Product {
   recipeId?: string;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface CabinetCakeStock {
+  id: string;
+  flavor: string;       // រសជាតិនំ (e.g. 'សូកូឡា', 'ស្ត្រប៊ែរី', 'តយដូង', 'ទុរេន')
+  flavorEn?: string;    // English flavor label
+  priceKhr: number;     // តម្លៃ (រៀល) e.g. 20000, 30000, 40000
+  priceUsd: number;     // តម្លៃ (ដុល្លារ)
+  displayQty: number;   // ចំនួននំក្នុងទូរតាំង (Display Showcase)
+  freezerQty: number;   // ចំនួននំក្នុងទូកក (Freezer)
+  minAlertQty?: number; // ដាស់តឿនពេលទូរតាំងជិតអស់
+  note?: string;        // កំណត់ចំណាំ (e.g. ទំហំ / ប្រភេទ)
+  updatedAt: string;
 }
 
 export interface CartItem {
@@ -382,6 +398,7 @@ export interface BakeryBackupData {
   currentShift: Shift | null;
   recipes?: Recipe[];
   partyAddons?: PartyAddon[];
+  cabinetCakeStocks?: CabinetCakeStock[];
 }
 
 export interface DemoDeviceVisitor {

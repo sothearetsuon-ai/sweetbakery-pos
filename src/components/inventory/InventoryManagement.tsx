@@ -27,6 +27,8 @@ import {
   PackageX,
   Tag,
   Upload,
+  Snowflake,
+  Store,
 } from 'lucide-react';
 import { useBakery } from '../../context/BakeryContext';
 import { t } from '../../utils/translations';
@@ -44,6 +46,7 @@ import { BatchBakeModal } from './BatchBakeModal';
 import { WastageManagementModal } from './WastageManagementModal';
 import { CakeLabelPrintModal } from '../custom-orders/CakeLabelPrintModal';
 import { AiDemandForecastModal } from '../reports/AiDemandForecastModal';
+import { CabinetFreezerBoard } from './CabinetFreezerBoard';
 
 export const InventoryManagement: React.FC = () => {
   const {
@@ -58,6 +61,8 @@ export const InventoryManagement: React.FC = () => {
     products,
     updateProduct,
     restockProduct,
+    transferProductStock,
+    cabinetCakeStocks,
     deleteProduct,
     recipes,
     deleteRecipe,
@@ -69,7 +74,8 @@ export const InventoryManagement: React.FC = () => {
   const [selectedIngredient, setSelectedIngredient] = useState<Ingredient | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [restockAmount, setRestockAmount] = useState<string>('10');
-  const [activeTab, setActiveTab] = useState<'cakes' | 'decorations' | 'stock' | 'costing'>('cakes');
+  const [restockTargetLocation, setRestockTargetLocation] = useState<'DISPLAY' | 'FREEZER'>('DISPLAY');
+  const [activeTab, setActiveTab] = useState<'cakes' | 'cabinet' | 'decorations' | 'stock' | 'costing'>('cakes');
   const [productFilter, setProductFilter] = useState<'all' | 'out' | 'low'>('all');
   const [placementFilter, setPlacementFilter] = useState<'all' | 'showcase' | 'catalog'>('all');
   const [defaultAddCategory, setDefaultAddCategory] = useState<string>('birthday');
@@ -219,6 +225,11 @@ export const InventoryManagement: React.FC = () => {
                 <Cake className="w-5 h-5 text-pink-600" />
                 <span>ស្តុកនំ និងនំប៉័ង (Bakery & Cakes Stock)</span>
               </>
+            ) : activeTab === 'cabinet' ? (
+              <>
+                <Snowflake className="w-5 h-5 text-sky-600" />
+                <span>ស្តុកទូរតាំង & ទូកក (តាមរសជាតិ & តម្លៃ)</span>
+              </>
             ) : activeTab === 'decorations' ? (
               <>
                 <Sparkles className="w-5 h-5 text-amber-500" />
@@ -239,6 +250,8 @@ export const InventoryManagement: React.FC = () => {
           <p className="text-xs text-slate-500 mt-0.5">
             {activeTab === 'cakes'
               ? 'ពិនិត្យមើលចំនួននំខួបកំណើត នំចំណិត នំប៉័ង នំអស់ពីស្តុក និងបន្ថែមស្តុកថ្មីភ្លាមៗ'
+              : activeTab === 'cabinet'
+              ? 'កត់ត្រា និងតាមដានចំនួននំក្នុងទូរតាំង (Display) និងទូកក (Freezer) តាមប្រភេទរសជាតិនំ និងតម្លៃ'
               : activeTab === 'decorations'
               ? 'គ្រប់គ្រងស្តុកទៀនខួបកំណើត ស្លាកដោតនំ មួក កាំបិត កាំជ្រួចភ្លើង និងគ្រឿងតុបតែងពិធី'
               : activeTab === 'stock'
@@ -449,6 +462,20 @@ export const InventoryManagement: React.FC = () => {
             <button
               onClick={() => {
                 soundFx.playPop();
+                setActiveTab('cabinet');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                activeTab === 'cabinet'
+                  ? 'bg-gradient-to-r from-sky-600 via-indigo-600 to-pink-600 text-white shadow-xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Snowflake className="w-3.5 h-3.5" />
+              <span>ទូរតាំង & ទូកក ({cabinetCakeStocks.length})</span>
+            </button>
+            <button
+              onClick={() => {
+                soundFx.playPop();
                 setActiveTab('decorations');
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
@@ -499,7 +526,9 @@ export const InventoryManagement: React.FC = () => {
         </div>
       </div>
 
-      {(activeTab === 'cakes' || activeTab === 'decorations') ? (
+      {activeTab === 'cabinet' ? (
+        <CabinetFreezerBoard />
+      ) : (activeTab === 'cakes' || activeTab === 'decorations') ? (
         /* Bakery Products / Party Decorations Stock Table */
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex-1 flex flex-col">
           {/* Filters row */}
@@ -679,6 +708,13 @@ export const InventoryManagement: React.FC = () => {
                         <div className={`text-base font-black ${isOut ? 'text-rose-600' : isLow ? 'text-amber-600' : 'text-slate-800'}`}>
                           {prod.stockQty} {prod.unit}
                         </div>
+                        {activeTab === 'cakes' && (prod.displayQty !== undefined || prod.freezerQty !== undefined) && (
+                          <div className="text-[10px] font-bold text-slate-500 space-x-1 mt-0.5">
+                            <span className="text-pink-600">🪟{prod.displayQty ?? 0}</span>
+                            <span>•</span>
+                            <span className="text-sky-600">❄️{prod.freezerQty ?? 0}</span>
+                          </div>
+                        )}
                         {isOut ? (
                           <span className="inline-block bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-black px-2 py-0.5 rounded-full">
                             អស់ពីស្តុក
@@ -823,7 +859,7 @@ export const InventoryManagement: React.FC = () => {
                           </td>
 
                           <td className="p-3 sm:p-4">
-                            <span
+                            <div
                               className={`text-sm font-black ${
                                 isOut
                                   ? 'text-rose-600'
@@ -833,7 +869,30 @@ export const InventoryManagement: React.FC = () => {
                               }`}
                             >
                               {prod.stockQty} {prod.unit}
-                            </span>
+                            </div>
+                            {activeTab === 'cakes' && (prod.displayQty !== undefined || prod.freezerQty !== undefined) && (
+                              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 border border-pink-200">
+                                  🪟 ទូរតាំង: {prod.displayQty ?? 0}
+                                </span>
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">
+                                  ❄️ ទូកក: {prod.freezerQty ?? 0}
+                                </span>
+                                {(prod.freezerQty ?? 0) > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      soundFx.playSuccess();
+                                      transferProductStock(prod.id, 1, 'FREEZER_TO_DISPLAY');
+                                    }}
+                                    className="text-[10px] font-black px-1.5 py-0.5 rounded bg-sky-600 hover:bg-pink-600 text-white cursor-pointer active:scale-95 transition-colors"
+                                    title="យក 1 នំពីទូកក ដាក់ចូលទូរតាំង"
+                                  >
+                                    ❄️→🪟 +1
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </td>
 
                           <td className="p-3 sm:p-4">
@@ -1647,14 +1706,66 @@ export const InventoryManagement: React.FC = () => {
               </button>
             </div>
 
-            <div className="bg-rose-50/60 border border-rose-100 rounded-2xl p-3 flex items-center justify-between text-xs">
-              <span className="text-slate-600">ស្តុកបច្ចុប្បន្ន៖</span>
-              <span className={`font-black text-sm ${selectedProduct.stockQty === 0 ? 'text-rose-600' : 'text-slate-800'}`}>
-                {selectedProduct.stockQty} {selectedProduct.unit} {selectedProduct.stockQty === 0 && '(អស់ពីស្តុក)'}
-              </span>
+            <div className="bg-rose-50/60 border border-rose-100 rounded-2xl p-3 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-600">ស្តុកបច្ចុប្បន្នសរុប៖</span>
+                <span className={`font-black text-sm ${selectedProduct.stockQty === 0 ? 'text-rose-600' : 'text-slate-800'}`}>
+                  {selectedProduct.stockQty} {selectedProduct.unit} {selectedProduct.stockQty === 0 && '(អស់ពីស្តុក)'}
+                </span>
+              </div>
+              {selectedProduct.categoryId !== 'party' && (
+                <div className="flex items-center justify-between text-[11px] pt-1 border-t border-rose-100">
+                  <span className="font-bold text-pink-700">
+                    🪟 ទូរតាំង: {selectedProduct.displayQty ?? selectedProduct.stockQty ?? 0} {selectedProduct.unit}
+                  </span>
+                  <span className="font-bold text-sky-700">
+                    ❄️ ទូកក: {selectedProduct.freezerQty ?? 0} {selectedProduct.unit}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="space-y-4">
+              {selectedProduct.categoryId !== 'party' && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    ដាក់បញ្ចូលទៅទីតាំងណា?
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundFx.playPop();
+                        setRestockTargetLocation('DISPLAY');
+                      }}
+                      className={`py-2 px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                        restockTargetLocation === 'DISPLAY'
+                          ? 'bg-pink-600 text-white border-pink-600 shadow-sm'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-rose-50'
+                      }`}
+                    >
+                      <Store className="w-3.5 h-3.5" />
+                      <span>🪟 ទូរតាំង (Display)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundFx.playPop();
+                        setRestockTargetLocation('FREEZER');
+                      }}
+                      className={`py-2 px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                        restockTargetLocation === 'FREEZER'
+                          ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-sky-50'
+                      }`}
+                    >
+                      <Snowflake className="w-3.5 h-3.5" />
+                      <span>❄️ ទូកក (Freezer)</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   ចំនួននំដែលត្រូវបន្ថែម ({selectedProduct.unit})
@@ -1700,7 +1811,11 @@ export const InventoryManagement: React.FC = () => {
                     const amt = parseInt(restockAmount, 10) || 0;
                     if (amt > 0) {
                       soundFx.playSuccess();
-                      restockProduct(selectedProduct.id, amt);
+                      restockProduct(
+                        selectedProduct.id,
+                        amt,
+                        selectedProduct.categoryId !== 'party' ? restockTargetLocation : 'DISPLAY'
+                      );
                       setSelectedProduct(null);
                       setRestockAmount('10');
                     }

@@ -22,6 +22,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product, onAddToCart
   const [isImgLoaded, setIsImgLoaded] = useState(true);
   const [isRestockOpen, setIsRestockOpen] = useState(false);
   const [addQty, setAddQty] = useState('10');
+  const [restockLocation, setRestockLocation] = useState<'DISPLAY' | 'FREEZER'>('DISPLAY');
 
   // Reset imgError if product id or image key changes
   const imageKey = product.imageUrl || (product.images && product.images.length > 0 ? product.images[0] : '');
@@ -172,6 +173,16 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product, onAddToCart
               {fixKhmerMojibake(product.description)}
             </p>
           )}
+          {(product.displayQty !== undefined || product.freezerQty !== undefined) && product.categoryId !== 'party' && (
+            <div className="flex items-center gap-1 flex-wrap pt-0.5">
+              <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 border border-pink-200/80">
+                🪟 តាំង: {product.displayQty ?? 0}
+              </span>
+              <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200/80">
+                ❄️ កក: {product.freezerQty ?? 0}
+              </span>
+            </div>
+          )}
           {product.barcode && (
             <div className="flex items-center gap-1 text-[10px] text-slate-500 font-mono bg-slate-100/90 w-fit px-1.5 py-0.5 rounded-md border border-slate-200/60">
               <Barcode className="w-3 h-3 text-slate-500 shrink-0" />
@@ -270,12 +281,57 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product, onAddToCart
             </div>
 
             <div className="space-y-3">
-              <div className="bg-rose-50/60 border border-rose-100 rounded-2xl p-3 flex items-center justify-between text-xs">
-                <span className="text-slate-600">ស្តុកបច្ចុប្បន្ន៖</span>
-                <span className={`font-black text-sm ${product.stockQty === 0 ? 'text-rose-600' : 'text-slate-800'}`}>
-                  {product.stockQty} {product.unit} {product.stockQty === 0 ? '(អស់ពីស្តុក)' : ''}
-                </span>
+              <div className="bg-rose-50/60 border border-rose-100 rounded-2xl p-3 space-y-1 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600">ស្តុកបច្ចុប្បន្ន៖</span>
+                  <span className={`font-black text-sm ${product.stockQty === 0 ? 'text-rose-600' : 'text-slate-800'}`}>
+                    {product.stockQty} {product.unit} {product.stockQty === 0 ? '(អស់ពីស្តុក)' : ''}
+                  </span>
+                </div>
+                {product.categoryId !== 'party' && (
+                  <div className="flex items-center justify-between text-[11px] pt-1 border-t border-rose-100">
+                    <span className="font-bold text-pink-700">
+                      🪟 ទូរតាំង: {product.displayQty ?? product.stockQty ?? 0} {product.unit}
+                    </span>
+                    <span className="font-bold text-sky-700">
+                      ❄️ ទូកក: {product.freezerQty ?? 0} {product.unit}
+                    </span>
+                  </div>
+                )}
               </div>
+
+              {product.categoryId !== 'party' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFx.playPop();
+                      setRestockLocation('DISPLAY');
+                    }}
+                    className={`py-2 px-2 rounded-xl text-xs font-black border cursor-pointer transition-all ${
+                      restockLocation === 'DISPLAY'
+                        ? 'bg-pink-600 text-white border-pink-600 shadow-sm'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-rose-50'
+                    }`}
+                  >
+                    🪟 ទូរតាំង
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFx.playPop();
+                      setRestockLocation('FREEZER');
+                    }}
+                    className={`py-2 px-2 rounded-xl text-xs font-black border cursor-pointer transition-all ${
+                      restockLocation === 'FREEZER'
+                        ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-sky-50'
+                    }`}
+                  >
+                    ❄️ ទូកក
+                  </button>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -322,7 +378,11 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product, onAddToCart
                   const qty = parseInt(addQty, 10) || 0;
                   if (qty > 0) {
                     soundFx.playSuccess();
-                    restockProduct(product.id, qty);
+                    restockProduct(
+                      product.id,
+                      qty,
+                      product.categoryId !== 'party' ? restockLocation : 'DISPLAY'
+                    );
                     setIsRestockOpen(false);
                   }
                 }}
