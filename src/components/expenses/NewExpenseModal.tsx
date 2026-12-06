@@ -128,6 +128,9 @@ const QUICK_SUPPLIES = [
   { label: '📜 ក្រដាសទ្រាប់នំ Baking Paper', cat: 'SUPPLIES' as ExpenseCategory, unit: 'ដុំ (pcs)', unitPriceKhr: 8000, supplier: 'Euro Gourmet' },
   { label: '🧁 កែវ & ពុម្ពក្រដាស Cupcake', cat: 'PACKAGING' as ExpenseCategory, unit: 'កញ្ចប់ (pack)', unitPriceKhr: 4500, supplier: 'Bakery Supplies' },
   { label: '☕ កែវកាហ្វេ & បំពង់បឺតអនាម័យ', cat: 'SUPPLIES' as ExpenseCategory, unit: 'កញ្ចប់ (pack)', unitPriceKhr: 12000, supplier: 'Eco Supplies' },
+  { label: '🍽️ ចានស្នោរ (Foam Plates)', cat: 'SUPPLIES' as ExpenseCategory, unit: 'កញ្ចប់ (pack)', unitPriceKhr: 4000, supplier: 'Cambodia Packaging' },
+  { label: '🥄 ស្លាបព្រៀជ័រ (Plastic Spoons)', cat: 'SUPPLIES' as ExpenseCategory, unit: 'កញ្ចប់ (pack)', unitPriceKhr: 3000, supplier: 'Cambodia Packaging' },
+  { label: '🛍️ ថង់ថ្លា (Clear Plastic Bags)', cat: 'PACKAGING' as ExpenseCategory, unit: 'គីឡូ (kg)', unitPriceKhr: 8000, supplier: 'Cambodia Packaging' },
 ];
 
 const QUICK_GENERAL_EXPENSES = [
@@ -140,6 +143,7 @@ const QUICK_GENERAL_EXPENSES = [
   { label: '🔥 ហ្គាសឡដុតនំ (Gas Refill 48kg)', cat: 'UTILITIES' as ExpenseCategory, unit: 'ធុង (48kg)', supplier: 'ហាងហ្គាស' },
   { label: '👤 ប្រាក់ខែបុគ្គលិក / ថ្លៃឈ្នួល', cat: 'SALARY' as ExpenseCategory, unit: 'ខែ (month)', supplier: 'បុគ្គលិកហាង' },
   { label: '🏠 ថ្លៃជួលទីតាំងហាងប្រចាំខែ', cat: 'RENT' as ExpenseCategory, unit: 'ខែ (month)', supplier: 'ម្ចាស់ផ្ទះ' },
+  { label: '🌐 ថ្លៃ Internet / Wi-Fi ប្រចាំខែ', cat: 'UTILITIES' as ExpenseCategory, unit: 'ខែ (month)', supplier: 'ក្រុមហ៊ុន Internet' },
   { label: '📢 ប៊ូសផេក Facebook / TikTok Ads', cat: 'MARKETING' as ExpenseCategory, unit: 'ដង', supplier: 'Meta / TikTok' },
   { label: '🔧 ជួសជុលឧបករណ៍ / ឡដុតនំ', cat: 'MAINTENANCE' as ExpenseCategory, unit: 'ដង', supplier: 'ជាងជួសជុល' },
   { label: '🧹 សម្ភារៈសម្អាត & អនាម័យហាង', cat: 'OTHER' as ExpenseCategory, unit: 'ឈុត', supplier: 'ផ្សារ' },
