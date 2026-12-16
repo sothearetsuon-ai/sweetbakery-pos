@@ -32,6 +32,7 @@ const QUICK_PRICE_PRESETS_KHR = [15000, 20000, 25000, 30000, 35000, 40000, 50000
 export const CabinetFreezerBoard: React.FC = () => {
   const {
     products,
+    sales,
     exchangeRate,
     flavors,
     unavailableFlavors,
@@ -54,6 +55,7 @@ export const CabinetFreezerBoard: React.FC = () => {
   const [selectedFlavorFilter, setSelectedFlavorFilter] = useState<string>('ALL');
   const [selectedPriceFilter, setSelectedPriceFilter] = useState<number | 'ALL'>('ALL');
   const [viewMode, setViewMode] = useState<'by_flavor' | 'by_price'>('by_flavor');
+  const [showDailySummary, setShowDailySummary] = useState<boolean>(true);
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<CabinetCakeStock | null>(null);
@@ -316,6 +318,45 @@ export const CabinetFreezerBoard: React.FC = () => {
     return Array.from(map.values()).sort((a, b) => a.priceKhr - b.priceKhr);
   }, [filteredEntries]);
 
+  // Daily Summary: Today's Display, Freezer, Sold Today & Remaining by Flavor
+  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const dailySummaryByFlavor = useMemo(() => {
+    const map = new Map<
+      string,
+      { flavor: string; displayQty: number; freezerQty: number; soldTodayQty: number }
+    >();
+
+    cabinetCakeStocks.forEach((c) => {
+      const fl = normalizeCakeFlavor(c.flavor);
+      const row = map.get(fl) || { flavor: fl, displayQty: 0, freezerQty: 0, soldTodayQty: 0 };
+      row.displayQty += c.displayQty || 0;
+      row.freezerQty += c.freezerQty || 0;
+      map.set(fl, row);
+    });
+
+    sales.forEach((s) => {
+      const saleDate = (s.createdAt || '').slice(0, 10);
+      if (saleDate !== todayStr) return;
+      (s.items || []).forEach((item) => {
+        if (!item.quantity || item.quantity <= 0) return;
+        const matchedProd = products.find((p) => p.id === item.productId);
+        if (matchedProd && matchedProd.categoryId === 'party') return;
+        const fl = normalizeCakeFlavor(matchedProd?.flavor || matchedProd?.nameKh || item.nameKh || '');
+        if (!fl) return;
+        const row = map.get(fl) || { flavor: fl, displayQty: 0, freezerQty: 0, soldTodayQty: 0 };
+        row.soldTodayQty += item.quantity;
+        map.set(fl, row);
+      });
+    });
+
+    return Array.from(map.values()).sort((a, b) => a.flavor.localeCompare(b.flavor));
+  }, [cabinetCakeStocks, sales, products, todayStr]);
+
+  const totalSoldToday = useMemo(
+    () => dailySummaryByFlavor.reduce((sum, r) => sum + r.soldTodayQty, 0),
+    [dailySummaryByFlavor]
+  );
+
   const renderStockRow = (item: CabinetCakeStock, showFlavorLabel: boolean) => {
     const dQty = item.displayQty || 0;
     const fQty = item.freezerQty || 0;
@@ -555,7 +596,7 @@ export const CabinetFreezerBoard: React.FC = () => {
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-black text-emerald-700 uppercase">
-              🎂 សរុបទាំងអស់ (Display + Freezer)
+              🎂 សរុបសល់ ({totals.totalQty} នំ) • លក់ថ្ងៃនេះ: {totalSoldToday} នំ
             </div>
             <div className="flex items-baseline gap-2 flex-wrap">
               <span className="text-xl font-black text-slate-900">
@@ -568,6 +609,63 @@ export const CabinetFreezerBoard: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Daily Summary Table by Flavor (Today's Display, Freezer, Sold, Remaining) */}
+      {dailySummaryByFlavor.length > 0 && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              soundFx.playPop();
+              setShowDailySummary((prev) => !prev);
+            }}
+            className="w-full px-4 py-2.5 bg-gradient-to-r from-slate-50 via-rose-50/50 to-sky-50/50 border-b border-slate-200/80 flex items-center justify-between text-xs font-black text-slate-800 cursor-pointer"
+          >
+            <span>📊 សង្ខេបនំប្រចាំថ្ងៃ ({todayStr}) — ទូរតាំង, ទូកក, លក់ចេញ & សល់សរុបតាមរសជាតិ</span>
+            <span className="text-[11px] text-pink-600 font-bold">
+              {showDailySummary ? 'បង្រួម ▲' : 'បើកមើល ▼'}
+            </span>
+          </button>
+
+          {showDailySummary && (
+            <div className="overflow-x-auto max-h-48">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-100 sticky top-0">
+                  <tr>
+                    <th className="px-3 py-2">រសជាតិនំ</th>
+                    <th className="px-3 py-2 text-center text-pink-700">🪟 ក្នុងទូរតាំង</th>
+                    <th className="px-3 py-2 text-center text-sky-700">❄️ ក្នុងទូកក</th>
+                    <th className="px-3 py-2 text-center text-amber-700">🛒 លក់ចេញថ្ងៃនេះ</th>
+                    <th className="px-3 py-2 text-center text-emerald-700">🎂 សល់សរុប</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {dailySummaryByFlavor.map((row) => (
+                    <tr key={row.flavor} className="hover:bg-slate-50/70">
+                      <td className="px-3 py-1.5 font-bold text-slate-800 flex items-center gap-1.5">
+                        <span>{getFlavorEmoji(row.flavor)}</span>
+                        <span>{row.flavor}</span>
+                      </td>
+                      <td className="px-3 py-1.5 text-center font-black text-pink-600">
+                        {row.displayQty}
+                      </td>
+                      <td className="px-3 py-1.5 text-center font-black text-sky-600">
+                        {row.freezerQty}
+                      </td>
+                      <td className="px-3 py-1.5 text-center font-black text-amber-600">
+                        {row.soldTodayQty}
+                      </td>
+                      <td className="px-3 py-1.5 text-center font-black text-emerald-700">
+                        {row.displayQty + row.freezerQty}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Main Board Container */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex-1 flex flex-col">
