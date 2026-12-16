@@ -4807,6 +4807,19 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
       return updated;
     });
+
+    // Also keep matching party product in sync
+    setProducts((prev) => {
+      const targetAddon = partyAddons.find((a) => a.id === id);
+      const updated = prev.map((p) => {
+        if (p.categoryId === 'party' && (p.id === `p-${id}` || p.id === id || (targetAddon && p.nameKh === targetAddon.nameKh))) {
+          return { ...p, stockQty: Math.max(0, (p.stockQty || 0) + addQty), updatedAt: new Date().toISOString() };
+        }
+        return p;
+      });
+      safeSetStorage('bakery_products', JSON.stringify(updated));
+      return updated;
+    });
   };
 
   const deletePartyAddon = (id: string) => {
@@ -5116,6 +5129,27 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         body: JSON.stringify({ product: updatedTarget }),
       }).catch(() => {});
       syncSaveDoc('products', productId, updatedTarget);
+
+      // Keep matching partyAddon in sync if this is a party supply
+      const resolvedTarget = updatedTarget as Product;
+      if (resolvedTarget.categoryId === 'party') {
+        const rawId = resolvedTarget.id.replace('p-', '');
+        setPartyAddons((prev) => {
+          const updated = prev.map((a) =>
+            a.id === rawId || a.nameKh === resolvedTarget.nameKh
+              ? { ...a, stockQty: resolvedTarget.stockQty }
+              : a
+          );
+          safeSetStorage('bakery_party_addons', JSON.stringify(updated));
+          saveToLanSync({ partyAddons: updated });
+          syncSaveDoc('settings', 'partyAddons', { items: updated });
+          broadcastCustomerSync({
+            type: 'PARTY_ADDONS_SYNC',
+            partyAddons: updated,
+          });
+          return updated;
+        });
+      }
     }
   };
 
@@ -5167,6 +5201,27 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         body: JSON.stringify({ product: updatedTarget }),
       }).catch(() => {});
       syncSaveDoc('products', productId, updatedTarget);
+
+      // Keep matching partyAddon in sync if this is a party supply
+      const resolvedTarget = updatedTarget as Product;
+      if (resolvedTarget.categoryId === 'party') {
+        const rawId = resolvedTarget.id.replace('p-', '');
+        setPartyAddons((prev) => {
+          const updated = prev.map((a) =>
+            a.id === rawId || a.nameKh === resolvedTarget.nameKh
+              ? { ...a, stockQty: resolvedTarget.stockQty }
+              : a
+          );
+          safeSetStorage('bakery_party_addons', JSON.stringify(updated));
+          saveToLanSync({ partyAddons: updated });
+          syncSaveDoc('settings', 'partyAddons', { items: updated });
+          broadcastCustomerSync({
+            type: 'PARTY_ADDONS_SYNC',
+            partyAddons: updated,
+          });
+          return updated;
+        });
+      }
     }
   };
 
