@@ -44,6 +44,7 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [nameKh, setNameKh] = useState('');
   const [nameEn, setNameEn] = useState('');
+  const [useCustomName, setUseCustomName] = useState(false);
   const [barcode, setBarcode] = useState('');
   const [categoryId, setCategoryId] = useState(defaultCategoryId || 'birthday');
   const [flavor, setFlavor] = useState('');
@@ -563,16 +564,63 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                {isParty ? 'ឈ្មោះសម្ភារៈ / គ្រឿងតុបតែង (ភាសាខ្មែរ) *' : 'ឈ្មោះនំ / ទំនិញ (ភាសាខ្មែរ) *'}
+                {isParty ? 'ឈ្មោះសម្ភារៈ / គ្រឿងតុបតែង (ភាសាខ្មែរ) *' : 'ឈ្មោះនំ (ជ្រើសរើសតាមរសជាតិ) *'}
               </label>
-              <input
-                type="text"
-                required
-                placeholder={isParty ? 'ឧ. មួកខួបកំណើត, ទៀនលេខ 0-9, ស្ព្រាយបាញ់ព្រិល...' : 'ឧ. នំខេកសូកូឡាស្ត្រប៊ែរី'}
-                value={nameKh}
-                onChange={(e) => setNameKh(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500/20 focus:border-pink-500 font-medium"
-              />
+              {!isParty && !useCustomName ? (
+                <div className="space-y-1.5">
+                  <select
+                    required
+                    value={nameKh}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      soundFx.playPop();
+                      if (val === '__CUSTOM__') {
+                        setUseCustomName(true);
+                        setNameKh('');
+                        return;
+                      }
+                      setNameKh(val);
+                      setFlavor(val);
+                      const matched = unifiedFlavors.find((f) => f.nameKh === val);
+                      if (matched?.nameEn) {
+                        setNameEn(matched.nameEn);
+                      }
+                    }}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500/20 focus:border-pink-500 font-bold bg-white"
+                  >
+                    <option value="">-- ជ្រើសរើសរសជាតិនំ --</option>
+                    {unifiedFlavors.map((fl) => (
+                      <option key={fl.id} value={fl.nameKh}>
+                        {fl.icon} {fl.nameKh} ({fl.nameEn})
+                      </option>
+                    ))}
+                    <option value="__CUSTOM__">✏️ វាយឈ្មោះនំដោយខ្លួនឯង...</option>
+                  </select>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <input
+                    type="text"
+                    required
+                    placeholder={isParty ? 'ឧ. មួកខួបកំណើត, ទៀនលេខ 0-9, ស្ព្រាយបាញ់ព្រិល...' : 'ឧ. នំខេកសូកូឡាស្ត្រប៊ែរី'}
+                    value={nameKh}
+                    onChange={(e) => setNameKh(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500/20 focus:border-pink-500 font-medium"
+                  />
+                  {!isParty && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundFx.playPop();
+                        setUseCustomName(false);
+                      }}
+                      className="text-[11px] font-bold text-pink-600 hover:underline cursor-pointer"
+                    >
+                      ↩ ត្រឡប់ទៅជ្រើសរើសពីរសជាតិនំវិញ
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             <div>
